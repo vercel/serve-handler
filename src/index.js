@@ -132,7 +132,13 @@ const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl) 
 	// sure that only *one* redirect occurs if both
 	// config options are used.
 	if (cleanUrl && matchHTML.test(decodedPath)) {
-		decodedPath = decodedPath.replace(matchHTML, '');
+		// A directory index's relative links must still resolve inside that
+		// directory after the redirect, unless slash removal is configured.
+		if (trailingSlash !== false && decodedPath.endsWith('/index.html')) {
+			decodedPath = decodedPath.slice(0, -'index.html'.length);
+		} else {
+			decodedPath = decodedPath.replace(matchHTML, '');
+		}
 		if (decodedPath.indexOf('//') > -1) {
 			decodedPath = decodedPath.replace(/\/+/g, '/');
 		}

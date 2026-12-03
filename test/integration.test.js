@@ -229,6 +229,18 @@ test('try to render non-existing json file and `stat` errors', async () => {
 	expect(text).toBe(content);
 });
 
+test.each([
+	[{}, '/directory/'],
+	[{trailingSlash: true}, '/directory/'],
+	[{trailingSlash: false}, '/directory'],
+	[{cleanUrls: false}, '/directory/index.html']
+])('keep the directory base when cleaning index.html with %j', async (config, target) => {
+	const url = await getUrl(config);
+	const response = await fetch(`${url}/directory/index.html`);
+	expect(response.status).toBe(200);
+	expect(response.url).toBe(`${url}${target}`);
+});
+
 test('set `trailingSlash` config property to `true`', async () => {
 	const url = await getUrl({
 		trailingSlash: true
