@@ -584,6 +584,36 @@ test('set `headers` to fixed headers and check default headers', async () => {
 	expect(type).toBe('application/json; charset=utf-8');
 });
 
+test('merge and remove matching headers regardless of field name casing', async () => {
+	const url = await getUrl({
+		headers: [{
+			source: '**/*.*',
+			headers: [{key: 'Cache-Control', value: 'max-age=60'}]
+		}, {
+			source: 'object.json',
+			headers: [
+				{key: 'content-disposition', value: null},
+				{key: 'CACHE-CONTROL', value: null},
+				{key: 'cache-control', value: 'no-cache'}
+			]
+		}]
+	});
+
+	const response = await fetch(`${url}/object.json`);
+	expect(response.headers.get('content-disposition')).toBe(null);
+	expect(response.headers.get('cache-control')).toBe('no-cache');
+});
+
+test('revalidate against a configured ETag regardless of field name casing', async () => {
+	const tag = '"configured"';
+	const url = await getUrl({
+		headers: [{source: 'object.json', headers: [{key: 'etag', value: tag}]}]
+	});
+
+	const response = await fetch(`${url}/object.json`, {headers: {'If-None-Match': tag}});
+	expect(response.status).toBe(304);
+});
+
 test('receive not found error', async () => {
 	const url = await getUrl({
 		'public': path.join(fixturesFull, 'directory')
