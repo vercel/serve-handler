@@ -77,7 +77,10 @@ const toTarget = (source, destination, previousPath) => {
 
 	const props = {};
 	const {protocol} = url.parse(destination);
-	const normalizedDest = protocol ? destination : slasher(destination);
+	// A numeric port is literal URL syntax, not a named route parameter.
+	const normalizedDest = protocol
+		? destination.replace(/^(https?:\/\/[^/?#]+):(?=\d+(?:[/?#]|$))/i, '$1\\:')
+		: slasher(destination);
 	const toPath = pathToRegExp.compile(normalizedDest);
 
 	for (let index = 0; index < keys.length; index++) {
