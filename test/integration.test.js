@@ -79,6 +79,20 @@ test('render json directory listing', async () => {
 	expect(existing).toBe(true);
 });
 
+test('list folders before files and sort each group by name', async () => {
+	const url = await getUrl();
+	const response = await fetch(url, {
+		headers: {
+			Accept: 'application/json'
+		}
+	});
+	const {files} = await response.json();
+	const expected = ['another-directory/', 'public-folder.test/', 'clean-file.html', 'docs.txt'];
+	const names = files.map(file => file.base).filter(name => expected.includes(name));
+
+	expect(names).toEqual(expected);
+});
+
 test('render html sub directory listing', async () => {
 	const name = 'special-directory';
 

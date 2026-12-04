@@ -397,8 +397,8 @@ const renderDirectory = async (current, acceptsJSON, handlers, methods, config, 
 
 	// Sort to list directories first, then sort alphabetically
 	files = files.sort((a, b) => {
-		const aIsDir = a.type === 'directory';
-		const bIsDir = b.type === 'directory';
+		const aIsDir = a.type === 'folder';
+		const bIsDir = b.type === 'folder';
 
 		/* istanbul ignore next */
 		if (aIsDir && !bIsDir) {
