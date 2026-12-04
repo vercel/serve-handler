@@ -158,6 +158,28 @@ test('render json sub directory listing with custom stat handler', async () => {
 	expect(existing).toBe(true);
 });
 
+test.each(['EPERM', 'EACCES', 'EIO'])('handle child lstat %s in a directory listing', async code => {
+	const inaccessible = 'System Volume Information';
+	const url = await getUrl({}, {
+		readdir: async () => ['object.json', inaccessible, 'directory'],
+		lstat: (location, listing) => {
+			if (listing && path.basename(location) === inaccessible) {
+				throw Object.assign(new Error('child lstat failed'), {code});
+			}
+			return fs.lstat(location);
+		}
+	});
+
+	const response = await fetch(url, {headers: {Accept: 'application/json'}});
+	if (code === 'EIO') {
+		expect(response.status).toBe(500);
+	} else {
+		expect(response.status).toBe(200);
+		const {files} = await response.json();
+		expect(files.map(file => file.base).sort()).toEqual(['directory/', 'object.json']);
+	}
+});
+
 test('render dotfile', async () => {
 	const name = '.dotfile';
 	const related = path.join(fixturesFull, name);

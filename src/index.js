@@ -333,7 +333,8 @@ const renderDirectory = async (current, acceptsJSON, handlers, methods, config, 
 		...unlisted
 	];
 
-	if (!applicable(relativePath, directoryListing) && !renderSingle) {
+	const listDirectory = applicable(relativePath, directoryListing);
+	if (!listDirectory && !renderSingle) {
 		return {};
 	}
 
@@ -352,10 +353,18 @@ const renderDirectory = async (current, acceptsJSON, handlers, methods, config, 
 		// simulating those calls and needs to special-case this.
 		let stats = null;
 
-		if (methods.lstat) {
-			stats = await handlers.lstat(filePath, true);
-		} else {
-			stats = await handlers.lstat(filePath);
+		try {
+			if (methods.lstat) {
+				stats = await handlers.lstat(filePath, true);
+			} else {
+				stats = await handlers.lstat(filePath);
+			}
+		} catch (err) {
+			if (listDirectory && (err.code === 'EPERM' || err.code === 'EACCES')) {
+				delete files[index];
+				continue;
+			}
+			throw err;
 		}
 
 		details.relative = path.join(relativePath, details.base);
