@@ -459,9 +459,19 @@ const renderDirectory = async (current, acceptsJSON, handlers, methods, config, 
 		paths: subPaths
 	};
 
-	const output = acceptsJSON ? JSON.stringify(spec) : directoryTemplate(spec);
+	if (acceptsJSON) {
+		return {directory: JSON.stringify(spec)};
+	}
 
-	return {directory: output};
+	// A proxy may mount the listing below an unknown URL prefix. Resolve
+	// from the browser's containing directory, including for slashless URLs.
+	const base = relativePath.endsWith('/') ? relativePath : path.posix.dirname(relativePath);
+	const root = path.posix.relative(base, '/') || '.';
+	spec.href = target => {
+		const pathname = target.split(path.sep).join('/');
+		return `${root}/${pathname.replace(/^\/+/, '')}`;
+	};
+	return {directory: directoryTemplate(spec)};
 };
 
 const sendError = async (absolutePath, response, acceptsJSON, current, handlers, config, spec) => {
