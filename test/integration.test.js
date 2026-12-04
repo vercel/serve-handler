@@ -94,6 +94,23 @@ test('render html sub directory listing', async () => {
 	expect(contents.every(item => text.includes(item))).toBe(true);
 });
 
+test.each(['', '/'])('listing links stay under the mount prefix (suffix %j)', async suffix => {
+	const url = await getUrl();
+	const pathname = `/special-directory${suffix}`;
+	const html = await (await fetch(url + pathname)).text();
+	const mounted = `${url}/preview${pathname}`;
+	const links = [];
+	const anchors = /<a href="([^"]*)"/g;
+	let match;
+	while ((match = anchors.exec(html))) {
+		links.push(new URL(match[1].replace(/&#47;/g, '/'), mounted).pathname);
+	}
+
+	expect(links).toContain('/preview/special-directory/not-an-index.md');
+	expect(links).toContain('/preview/');
+	expect(links.every(link => link.startsWith('/preview/'))).toBe(true);
+});
+
 test('render json sub directory listing', async () => {
 	const name = 'special-directory';
 
