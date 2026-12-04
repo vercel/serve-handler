@@ -225,10 +225,10 @@ const getHeaders = async (handlers, config, current, absolutePath, stats) => {
 		};
 
 		if (etag) {
-			let [mtime, sha] = etags.get(absolutePath) || [];
-			if (Number(mtime) !== Number(stats.mtime)) {
+			let [mtime, size, sha] = etags.get(absolutePath) || [];
+			if (Number(mtime) !== Number(stats.mtime) || size !== stats.size) {
 				sha = await calculateSha(handlers, absolutePath);
-				etags.set(absolutePath, [stats.mtime, sha]);
+				etags.set(absolutePath, [stats.mtime, stats.size, sha]);
 			}
 			defaultHeaders['ETag'] = `"${sha}"`;
 		} else {

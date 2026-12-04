@@ -1,5 +1,6 @@
 // Native
 const path = require('path');
+const {tmpdir} = require('os');
 
 // Packages
 const listen = require('test-listen');
@@ -1374,6 +1375,30 @@ test('etag header is set', async () => {
 	expect(response.headers.get('etag')).toBe(
 		'"ba114dbc69e41e180362234807f093c3c4628f90"'
 	);
+});
+
+test('refresh etag when file size changes with the same modification time', async () => {
+	const directory = await fs.mkdtemp(path.join(tmpdir(), 'serve-handler-'));
+	const file = path.join(directory, 'release.txt');
+	const mtime = new Date('2024-01-02T03:04:05Z');
+
+	try {
+		await fs.writeFile(file, 'v1');
+		await fs.utimes(file, mtime, mtime);
+		const url = await getUrl({'public': directory, 'etag': true});
+		const first = await fetch(`${url}/release.txt`);
+		expect(await first.text()).toBe('v1');
+		const etag = first.headers.get('etag');
+
+		await fs.writeFile(file, 'version two');
+		await fs.utimes(file, mtime, mtime);
+		const updated = await fetch(`${url}/release.txt`, {headers: {'If-None-Match': etag}});
+		expect(updated.status).toBe(200);
+		expect(await updated.text()).toBe('version two');
+		expect(updated.headers.get('etag')).not.toBe(etag);
+	} finally {
+		await fs.remove(directory);
+	}
 });
 
 test('serve index.html for directory whose name contains a dot (e.g. /1.4)', async () => {
