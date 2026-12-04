@@ -381,6 +381,19 @@ test('set `redirects` config property to wildcard path', async () => {
 	expect(location).toBe(`${url}/${destination}`);
 });
 
+test('external redirects preserve explicit ports and substitute path segments', async () => {
+	const url = await getUrl({
+		redirects: [{
+			source: '/products/:id',
+			destination: 'http://example.test:20000/items/:id'
+		}]
+	});
+
+	const response = await fetch(`${url}/products/123`, {redirect: 'manual'});
+	expect(response.status).toBe(301);
+	expect(response.headers.get('location')).toBe('http://example.test:20000/items/123');
+});
+
 test('set `redirects` config property to a negated wildcard path', async () => {
 	const destination = 'testing';
 
