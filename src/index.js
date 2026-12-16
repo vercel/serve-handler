@@ -187,7 +187,7 @@ const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl) 
 const appendHeaders = (target, source) => {
 	for (let index = 0; index < source.length; index++) {
 		const {key, value} = source[index];
-		target[key] = value;
+		target[key.toLowerCase()] = value;
 	}
 };
 
@@ -214,14 +214,14 @@ const getHeaders = async (handlers, config, current, absolutePath, stats) => {
 
 	if (stats) {
 		defaultHeaders = {
-			'Content-Length': stats.size,
+			'content-length': stats.size,
 			// Default to "inline", which always tries to render in the browser,
 			// if that's not working, it will save the file. But to be clear: This
 			// only happens if it cannot find a appropiate value.
-			'Content-Disposition': contentDisposition(base, {
+			'content-disposition': contentDisposition(base, {
 				type: 'inline'
 			}),
-			'Accept-Ranges': 'bytes'
+			'accept-ranges': 'bytes'
 		};
 
 		if (etag) {
@@ -230,15 +230,15 @@ const getHeaders = async (handlers, config, current, absolutePath, stats) => {
 				sha = await calculateSha(handlers, absolutePath);
 				etags.set(absolutePath, [stats.mtime, sha]);
 			}
-			defaultHeaders['ETag'] = `"${sha}"`;
+			defaultHeaders.etag = `"${sha}"`;
 		} else {
-			defaultHeaders['Last-Modified'] = stats.mtime.toUTCString();
+			defaultHeaders['last-modified'] = stats.mtime.toUTCString();
 		}
 
 		const contentType = mime.contentType(base);
 
 		if (contentType) {
-			defaultHeaders['Content-Type'] = contentType;
+			defaultHeaders['content-type'] = contentType;
 		}
 	}
 
@@ -517,7 +517,7 @@ const sendError = async (absolutePath, response, acceptsJSON, current, handlers,
 	}
 
 	const headers = await getHeaders(handlers, config, current, absolutePath, null);
-	headers['Content-Type'] = 'text/html; charset=utf-8';
+	headers['content-type'] = 'text/html; charset=utf-8';
 
 	response.writeHead(statusCode, headers);
 	response.end(errorTemplate({statusCode, message}));
@@ -753,17 +753,17 @@ module.exports = async (request, response, config = {}, methods = {}) => {
 
 	// eslint-disable-next-line no-undefined
 	if (streamOpts.start !== undefined && streamOpts.end !== undefined) {
-		headers['Content-Range'] = `bytes ${streamOpts.start}-${streamOpts.end}/${stats.size}`;
-		headers['Content-Length'] = streamOpts.end - streamOpts.start + 1;
+		headers['content-range'] = `bytes ${streamOpts.start}-${streamOpts.end}/${stats.size}`;
+		headers['content-length'] = streamOpts.end - streamOpts.start + 1;
 	}
 
-	// We need to check for `headers.ETag` being truthy first, otherwise it will
+	// We need to check for `headers.etag` being truthy first, otherwise it will
 	// match `undefined` being equal to `undefined`, which is true.
 	//
 	// Checking for `undefined` and `null` is also important, because `Range` can be `0`.
 	//
 	// eslint-disable-next-line no-eq-null
-	if (request.headers.range == null && headers.ETag && headers.ETag === request.headers['if-none-match']) {
+	if (request.headers.range == null && headers.etag && headers.etag === request.headers['if-none-match']) {
 		response.statusCode = 304;
 		response.end();
 
