@@ -229,6 +229,18 @@ test('try to render non-existing json file and `stat` errors', async () => {
 	expect(text).toBe(content);
 });
 
+test.each([
+	['/C%23.html', {cleanUrls: true}, '/C%23'],
+	['/what%3F', {trailingSlash: true}, '/what%3F/'],
+	['/50%25%20%23off/', {trailingSlash: false}, '/50%25%20%23off']
+])('keep encoded delimiters in the path when redirecting %s', async (source, config, expected) => {
+	const url = await getUrl(config);
+	const response = await fetch(url + source, {redirect: 'manual'});
+
+	expect(response.status).toBe(301);
+	expect(response.headers.get('location')).toBe(url + expected);
+});
+
 test('set `trailingSlash` config property to `true`', async () => {
 	const url = await getUrl({
 		trailingSlash: true
