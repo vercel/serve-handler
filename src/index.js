@@ -118,6 +118,11 @@ const applyRewrites = (requestPath, rewrites = [], repetitive) => {
 
 const ensureSlashStart = target => (target.startsWith('/') ? target : `/${target}`);
 
+// Automatic redirects are built from a decoded pathname. Keep literal ? and #
+// in the path instead of turning them into a query or fragment.
+const encodeRedirectPath = target => encodeURI(ensureSlashStart(target)).replace(/\?/g, '%3F')
+	.replace(/#/g, '%23');
+
 const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl) => {
 	const slashing = typeof trailingSlash === 'boolean';
 	const defaultType = 301;
@@ -137,7 +142,7 @@ const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl) 
 			decodedPath = decodedPath.replace(/\/+/g, '/');
 		}
 		return {
-			target: ensureSlashStart(decodedPath),
+			target: encodeRedirectPath(decodedPath),
 			statusCode: defaultType
 		};
 	}
@@ -161,7 +166,7 @@ const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl) 
 
 		if (target) {
 			return {
-				target: ensureSlashStart(target),
+				target: encodeRedirectPath(target),
 				statusCode: defaultType
 			};
 		}
@@ -175,7 +180,7 @@ const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl) 
 
 		if (target) {
 			return {
-				target,
+				target: encodeURI(target),
 				statusCode: type || defaultType
 			};
 		}
@@ -584,7 +589,7 @@ module.exports = async (request, response, config = {}, methods = {}) => {
 
 	if (redirect) {
 		response.writeHead(redirect.statusCode, {
-			Location: encodeURI(redirect.target)
+			Location: redirect.target
 		});
 
 		response.end();
