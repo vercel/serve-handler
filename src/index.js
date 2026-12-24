@@ -131,7 +131,9 @@ const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl) 
 	// path *before* handling the trailing slash, we make
 	// sure that only *one* redirect occurs if both
 	// config options are used.
-	if (cleanUrl && matchHTML.test(decodedPath)) {
+	// A second .html suffix is part of the filename. Stripping one would
+	// redirect again on the next request and make the file unreachable.
+	if (cleanUrl && matchHTML.test(decodedPath) && !decodedPath.endsWith('.html.html')) {
 		decodedPath = decodedPath.replace(matchHTML, '');
 		if (decodedPath.indexOf('//') > -1) {
 			decodedPath = decodedPath.replace(/\/+/g, '/');

@@ -754,6 +754,18 @@ test('set `cleanUrls` config property to `true` and try with file', async () => 
 	expect(location).toBe(`${url}${target}`);
 });
 
+test('serve a file ending in .html.html without redirecting it to a missing clean URL', async () => {
+	const url = await getUrl({cleanUrls: true});
+	const response = await fetch(`${url}/double-html/index.html.html`, {
+		redirect: 'manual',
+		follow: 0
+	});
+
+	expect(response.status).toBe(200);
+	expect(response.headers.get('location')).toBeNull();
+	expect(await response.text()).toBe('Double HTML extension fixture.\n');
+});
+
 test('set `cleanUrls` config property to `true` and not index file found', async () => {
 	const contents = await getDirectoryContents();
 	const url = await getUrl({cleanUrls: true});
