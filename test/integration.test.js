@@ -230,7 +230,6 @@ test('try to render non-existing json file and `stat` errors', async () => {
 });
 
 test.each([
-	['/C%23.html', {cleanUrls: true}, '/C%23'],
 	['/what%3F', {trailingSlash: true}, '/what%3F/'],
 	['/50%25%20%23off/', {trailingSlash: false}, '/50%25%20%23off']
 ])('keep encoded delimiters in the path when redirecting %s', async (source, config, expected) => {
@@ -239,6 +238,23 @@ test.each([
 
 	expect(response.status).toBe(301);
 	expect(response.headers.get('location')).toBe(url + expected);
+});
+
+test.each([
+	['C.html', 'C', 'C.html'],
+	['C%23.html', 'C%23', 'C#.html'],
+	['C%2523.html', 'C%2523', 'C%23.html']
+])('serve the intended file after the clean URL redirect for %s', async (source, target, filename) => {
+	const url = await getUrl({cleanUrls: true});
+	const response = await fetch(`${url}/encoded-redirect/${source}`, {redirect: 'manual'});
+	const location = response.headers.get('location');
+
+	expect(response.status).toBe(301);
+	expect(location).toBe(`${url}/encoded-redirect/${target}`);
+
+	const redirected = await fetch(location);
+	expect(redirected.status).toBe(200);
+	expect((await redirected.text()).trim()).toBe(filename);
 });
 
 test('set `trailingSlash` config property to `true`', async () => {
