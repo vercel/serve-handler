@@ -754,6 +754,35 @@ test('set `cleanUrls` config property to `true` and try with file', async () => 
 	expect(location).toBe(`${url}${target}`);
 });
 
+test.each([true, ['/double-html/index.html.html']])(
+	'serve an existing .html.html file without redirecting (%p)',
+	async cleanUrls => {
+		const url = await getUrl({cleanUrls});
+		const response = await fetch(`${url}/double-html/index.html.html`, {
+			redirect: 'manual',
+			follow: 0
+		});
+
+		expect(response.status).toBe(200);
+		expect(response.headers.get('location')).toBeNull();
+		expect(await response.text()).toBe('Double HTML extension fixture.\n');
+	}
+);
+
+test.each([true, ['/directory/clean-file.html.html']])(
+	'keep clean URL redirects when a double-suffix file does not exist (%p)',
+	async cleanUrls => {
+		const url = await getUrl({cleanUrls});
+		const response = await fetch(`${url}/directory/clean-file.html.html`, {
+			redirect: 'manual',
+			follow: 0
+		});
+
+		expect(response.status).toBe(301);
+		expect(response.headers.get('location')).toBe(`${url}/directory/clean-file.html`);
+	}
+);
+
 test('set `cleanUrls` config property to `true` and not index file found', async () => {
 	const contents = await getDirectoryContents();
 	const url = await getUrl({cleanUrls: true});

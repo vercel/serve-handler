@@ -118,7 +118,7 @@ const applyRewrites = (requestPath, rewrites = [], repetitive) => {
 
 const ensureSlashStart = target => (target.startsWith('/') ? target : `/${target}`);
 
-const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl) => {
+const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl, exactFileExists) => {
 	const slashing = typeof trailingSlash === 'boolean';
 	const defaultType = 301;
 	const matchHTML = /(\.html|\/index)$/g;
@@ -131,7 +131,8 @@ const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl) 
 	// path *before* handling the trailing slash, we make
 	// sure that only *one* redirect occurs if both
 	// config options are used.
-	if (cleanUrl && matchHTML.test(decodedPath)) {
+	// Keep a second .html suffix when it is part of an existing filename.
+	if (cleanUrl && matchHTML.test(decodedPath) && !(exactFileExists && decodedPath.endsWith('.html.html'))) {
 		decodedPath = decodedPath.replace(matchHTML, '');
 		if (decodedPath.indexOf('//') > -1) {
 			decodedPath = decodedPath.replace(/\/+/g, '/');
@@ -580,7 +581,24 @@ module.exports = async (request, response, config = {}, methods = {}) => {
 	}
 
 	const cleanUrl = applicable(relativePath, config.cleanUrls);
-	const redirect = shouldRedirect(relativePath, config, cleanUrl);
+	let stats = null;
+
+	// Only inspect double-suffix paths before redirecting. If an exact file exists,
+	// redirecting would hide it; otherwise preserve the usual clean URL behavior.
+	if (cleanUrl && relativePath.endsWith('.html.html')) {
+		try {
+			stats = await handlers.lstat(absolutePath);
+			if (stats && stats.isDirectory()) {
+				stats = null;
+			}
+		} catch (err) {
+			if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') {
+				return internalError(absolutePath, response, acceptsJSON, current, handlers, config, err);
+			}
+		}
+	}
+
+	const redirect = shouldRedirect(relativePath, config, cleanUrl, Boolean(stats));
 
 	if (redirect) {
 		response.writeHead(redirect.statusCode, {
@@ -590,8 +608,6 @@ module.exports = async (request, response, config = {}, methods = {}) => {
 		response.end();
 		return;
 	}
-
-	let stats = null;
 
 	// It's extremely important that we're doing multiple stat calls. This one
 	// right here could technically be removed, but then the program
@@ -605,7 +621,7 @@ module.exports = async (request, response, config = {}, methods = {}) => {
 	// one of them includes the path of the directory. As that's a very
 	// performance-expensive thing to do, we need to ensure it's not happening if not really necessary.
 
-	if (path.extname(relativePath) !== '') {
+	if (!stats && path.extname(relativePath) !== '') {
 		try {
 			stats = await handlers.lstat(absolutePath);
 			// If the path looks like it has an extension but actually resolves to a
