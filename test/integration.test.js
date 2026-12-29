@@ -522,6 +522,30 @@ test('set `redirects` config property to wildcard path and `trailingSlash` to `f
 	expect(location).toBe(url + target);
 });
 
+test.each([
+	[true, '/docs/page', '/docs/page/'],
+	[false, '/docs/page/', '/docs/page'],
+	[true, '/caf%C3%A9%23section', '/caf%C3%A9%23section/'],
+	[false, '/page/?view=short', '/page']
+])('keeps trailing slash redirects within a proxy mount (%s, %s)', async (trailingSlash, requestPath, targetPath) => {
+	const prefix = '/blog';
+	const server = micro((request, response) => {
+		request.url = request.url.slice(prefix.length);
+		return handler(request, response, {
+			'public': fixturesTarget,
+			trailingSlash
+		});
+	});
+	const url = await listen(server);
+	const response = await fetch(url + prefix + requestPath, {
+		redirect: 'manual',
+		follow: 0
+	});
+
+	expect(response.status).toBe(301);
+	expect(response.headers.get('location')).toBe(url + prefix + targetPath);
+});
+
 test('pass custom handlers', async () => {
 	const name = '.dotfile';
 
