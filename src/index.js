@@ -118,7 +118,7 @@ const applyRewrites = (requestPath, rewrites = [], repetitive) => {
 
 const ensureSlashStart = target => (target.startsWith('/') ? target : `/${target}`);
 
-const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl) => {
+const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl, requestPath) => {
 	const slashing = typeof trailingSlash === 'boolean';
 	const defaultType = 301;
 	const matchHTML = /(\.html|\/index)$/g;
@@ -157,6 +157,13 @@ const shouldRedirect = (decodedPath, {redirects = [], trailingSlash}, cleanUrl) 
 
 		if (decodedPath.indexOf('//') > -1) {
 			target = decodedPath.replace(/\/+/g, '/');
+		} else if (target && requestPath && isTrailed === requestPath.endsWith('/')) {
+			// A relative redirect keeps any path prefix stripped by a proxy.
+			const segment = path.posix.basename(requestPath);
+			return {
+				location: isTrailed ? `../${segment}` : `./${segment}/`,
+				statusCode: defaultType
+			};
 		}
 
 		if (target) {
@@ -551,6 +558,7 @@ module.exports = async (request, response, config = {}, methods = {}) => {
 	const handlers = getHandlers(methods);
 
 	let relativePath = null;
+	let requestPath = null;
 	let acceptsJSON = null;
 
 	if (request.headers.accept) {
@@ -558,7 +566,8 @@ module.exports = async (request, response, config = {}, methods = {}) => {
 	}
 
 	try {
-		relativePath = decodeURIComponent(url.parse(request.url).pathname);
+		requestPath = url.parse(request.url).pathname;
+		relativePath = decodeURIComponent(requestPath);
 	} catch (err) {
 		return sendError('/', response, acceptsJSON, current, handlers, config, {
 			statusCode: 400,
@@ -580,11 +589,11 @@ module.exports = async (request, response, config = {}, methods = {}) => {
 	}
 
 	const cleanUrl = applicable(relativePath, config.cleanUrls);
-	const redirect = shouldRedirect(relativePath, config, cleanUrl);
+	const redirect = shouldRedirect(relativePath, config, cleanUrl, requestPath);
 
 	if (redirect) {
 		response.writeHead(redirect.statusCode, {
-			Location: encodeURI(redirect.target)
+			Location: redirect.location || encodeURI(redirect.target)
 		});
 
 		response.end();
