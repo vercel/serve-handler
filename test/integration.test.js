@@ -1,4 +1,5 @@
 // Native
+const os = require('os');
 const path = require('path');
 
 // Packages
@@ -1441,4 +1442,96 @@ test('prefer directory index.html over .html sibling when both 1.3/ and 1.3.html
 
 	expect(response.status).toBe(200);
 	expect(text).toBe(content);
+});
+
+const withSymlinkFixture = async fn => {
+	const rootDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'serve-handler-')));
+	const symlinkType = process.platform === 'win32' ? 'junction' : 'dir';
+
+	try {
+		const publicDir = path.join(rootDir, 'site');
+		const targetDir = path.join(rootDir, 'target');
+		const docsDir = path.join(rootDir, 'docs');
+
+		await fs.mkdir(publicDir);
+		await fs.mkdir(path.join(publicDir, 'sub'));
+		await fs.mkdir(path.join(publicDir, 'only-link'));
+		await fs.mkdir(targetDir);
+		await fs.mkdir(docsDir);
+		await fs.writeFile(path.join(publicDir, 'hello.txt'), 'hello');
+		await fs.writeFile(path.join(targetDir, 'item.txt'), 'from target');
+		await fs.writeFile(path.join(docsDir, 'index.html'), '<h1>Docs 1.4</h1>');
+
+		await fs.symlink(targetDir, path.join(publicDir, 'linked-dir'), symlinkType);
+		await fs.symlink(targetDir, path.join(publicDir, 'sub', 'linked-dir'), symlinkType);
+		await fs.symlink(targetDir, path.join(publicDir, 'only-link', 'linked-dir'), symlinkType);
+		await fs.symlink(docsDir, path.join(publicDir, '1.4'), symlinkType);
+		await fs.symlink(path.join(rootDir, 'missing'), path.join(publicDir, 'broken-dir'), symlinkType);
+
+		await fn(publicDir);
+	} finally {
+		await fs.remove(rootDir);
+	}
+};
+
+test('serve symlinked directories when symlinks is enabled', async () => {
+	await withSymlinkFixture(async publicDir => {
+		const url = await getUrl({'public': publicDir, 'symlinks': true});
+		const jsonHeaders = {headers: {Accept: 'application/json'}};
+
+		const rootRes = await fetch(url, jsonHeaders);
+		expect(rootRes.status).toBe(200);
+		const rootEntry = (await rootRes.json()).files.find(file => file.name === 'linked-dir');
+		expect(rootEntry.type).toBe('folder');
+		expect(rootEntry.base).toBe('linked-dir/');
+
+		const dirRes = await fetch(`${url}/linked-dir`, jsonHeaders);
+		expect(dirRes.status).toBe(200);
+		const dirSpec = await dirRes.json();
+		expect(dirSpec.files.map(file => file.base)).toEqual(['..', 'item.txt']);
+		expect(dirSpec.paths).toEqual([{name: 'site/', url: ''}, {name: 'linked-dir/', url: 'linked-dir/'}]);
+		expect(dirSpec.files[0].relative.replace(/\\/g, '/')).toBe('/');
+
+		const nestedRes = await fetch(`${url}/sub/linked-dir`, jsonHeaders);
+		expect(nestedRes.status).toBe(200);
+		const nestedSpec = await nestedRes.json();
+		expect(nestedSpec.paths).toEqual([
+			{name: 'site/', url: ''},
+			{name: 'sub/', url: 'sub/'},
+			{name: 'linked-dir/', url: 'sub/linked-dir/'}
+		]);
+		expect(nestedSpec.files[0].relative.replace(/\\/g, '/')).toBe('/sub/');
+
+		const fileRes = await fetch(`${url}/linked-dir/item.txt`);
+		expect(fileRes.status).toBe(200);
+		expect(await fileRes.text()).toBe('from target');
+
+		const noListUrl = await getUrl({
+			'public': publicDir,
+			'symlinks': true,
+			'directoryListing': false,
+			'cleanUrls': true,
+			'trailingSlash': false
+		});
+		expect((await fetch(`${noListUrl}/linked-dir`)).status).toBe(404);
+
+		const dotRes = await fetch(`${noListUrl}/1.4`);
+		expect(dotRes.status).toBe(200);
+		expect(await dotRes.text()).toBe('<h1>Docs 1.4</h1>');
+	});
+});
+
+test('renderSingle with symlinked directories when symlinks is enabled', async () => {
+	await withSymlinkFixture(async publicDir => {
+		const url = await getUrl({'public': publicDir, 'symlinks': true, 'renderSingle': true});
+
+		const singleRes = await fetch(`${url}/linked-dir`);
+		expect(singleRes.status).toBe(200);
+		expect(await singleRes.text()).toBe('from target');
+
+		const dirRes = await fetch(`${url}/only-link`, {headers: {Accept: 'application/json'}});
+		expect(dirRes.status).toBe(200);
+		const {files} = await dirRes.json();
+		expect(files.some(file => file.base === 'linked-dir/' && file.type === 'folder')).toBe(true);
+	});
 });
