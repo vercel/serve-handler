@@ -322,10 +322,33 @@ const canBeListed = (excluded, file) => {
 	return whether;
 };
 
+const resolveTarget = async (handlers, targetPath, stats, config, isDirectoryListing) => {
+	if (!stats || !stats.isSymbolicLink()) {
+		return {absolutePath: targetPath, stats};
+	}
+
+	if (!config.symlinks) {
+		return {absolutePath: targetPath, stats: null};
+	}
+
+	try {
+		const resolvedPath = await handlers.realpath(targetPath);
+		const resolvedStats = isDirectoryListing ? await handlers.lstat(resolvedPath, true) : await handlers.lstat(resolvedPath);
+
+		return {absolutePath: resolvedPath, stats: resolvedStats};
+	} catch (err) {
+		if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') {
+			throw err;
+		}
+
+		return {absolutePath: targetPath, stats: null};
+	}
+};
+
 const renderDirectory = async (current, acceptsJSON, handlers, methods, config, paths) => {
 	const {directoryListing, trailingSlash, unlisted = [], renderSingle} = config;
 	const slashSuffix = typeof trailingSlash === 'boolean' ? (trailingSlash ? '/' : '') : '/';
-	const {relativePath, absolutePath} = paths;
+	const {relativePath, absolutePath, logicalPath} = paths;
 
 	const excluded = [
 		'.DS_Store',
@@ -358,6 +381,16 @@ const renderDirectory = async (current, acceptsJSON, handlers, methods, config, 
 			stats = await handlers.lstat(filePath);
 		}
 
+		let targetPath = filePath;
+
+		if (config.symlinks && stats.isSymbolicLink()) {
+			const resolved = await resolveTarget(handlers, filePath, stats, config, Boolean(methods.lstat));
+
+			if (resolved.stats) {
+				({absolutePath: targetPath, stats} = resolved);
+			}
+		}
+
 		details.relative = path.join(relativePath, details.base);
 
 		if (stats.isDirectory()) {
@@ -368,7 +401,7 @@ const renderDirectory = async (current, acceptsJSON, handlers, methods, config, 
 			if (canRenderSingle) {
 				return {
 					singleFile: true,
-					absolutePath: filePath,
+					absolutePath: targetPath,
 					stats
 				};
 			}
@@ -391,7 +424,7 @@ const renderDirectory = async (current, acceptsJSON, handlers, methods, config, 
 		}
 	}
 
-	const toRoot = path.relative(current, absolutePath);
+	const toRoot = path.relative(current, logicalPath);
 	const directory = path.join(path.basename(current), toRoot, slashSuffix);
 	const pathParts = directory.split(path.sep).filter(Boolean);
 
@@ -613,6 +646,14 @@ module.exports = async (request, response, config = {}, methods = {}) => {
 			// so findRelated can fall back to index.html or the .html sibling.
 			if (stats && stats.isDirectory()) {
 				stats = null;
+			} else if (config.symlinks && stats && stats.isSymbolicLink()) {
+				const resolved = await resolveTarget(handlers, absolutePath, stats, config);
+
+				if (resolved.stats && resolved.stats.isDirectory()) {
+					stats = null;
+				} else if (resolved.stats) {
+					({absolutePath, stats} = resolved);
+				}
 			}
 		} catch (err) {
 			if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') {
@@ -647,6 +688,10 @@ module.exports = async (request, response, config = {}, methods = {}) => {
 		}
 	}
 
+	const logicalPath = absolutePath;
+
+	({absolutePath, stats} = await resolveTarget(handlers, absolutePath, stats, config));
+
 	if (stats && stats.isDirectory()) {
 		let directory = null;
 		let singleFile = null;
@@ -654,7 +699,8 @@ module.exports = async (request, response, config = {}, methods = {}) => {
 		try {
 			const related = await renderDirectory(current, acceptsJSON, handlers, methods, config, {
 				relativePath,
-				absolutePath
+				absolutePath,
+				logicalPath
 			});
 
 			if (related.singleFile) {
@@ -682,42 +728,21 @@ module.exports = async (request, response, config = {}, methods = {}) => {
 			// The directory listing is disabled, so we want to
 			// render a 404 error.
 			stats = null;
+		} else if (stats && stats.isSymbolicLink()) {
+			({absolutePath, stats} = await resolveTarget(handlers, absolutePath, stats, config));
 		}
 	}
-
-	const isSymLink = stats && stats.isSymbolicLink();
 
 	// There are two scenarios in which we want to reply with
 	// a 404 error: Either the path does not exist, or it is a
 	// symlink while the `symlinks` option is disabled (which it is by default).
-	if (!stats || (!config.symlinks && isSymLink)) {
+	if (!stats || stats.isDirectory()) {
 		// allow for custom 404 handling
 		return handlers.sendError(absolutePath, response, acceptsJSON, current, handlers, config, {
 			statusCode: 404,
 			code: 'not_found',
 			message: 'The requested path could not be found'
 		});
-	}
-
-	// If we figured out that the target is a symlink, we need to
-	// resolve the symlink and run a new `stat` call just for the
-	// target of that symlink.
-	if (isSymLink) {
-		try {
-			absolutePath = await handlers.realpath(absolutePath);
-		} catch (err) {
-			if (err.code !== 'ENOENT') {
-				throw err;
-			}
-
-			// The requested symlink is invalid
-			return handlers.sendError(absolutePath, response, acceptsJSON, current, handlers, config, {
-				statusCode: 404,
-				code: 'not_found',
-				message: 'The requested path could not be found'
-			});
-		}
-		stats = await handlers.lstat(absolutePath);
 	}
 
 	const streamOpts = {};
